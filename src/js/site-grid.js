@@ -9,7 +9,7 @@
         highlight: "[data-grid-highlight]"
     };
 
-    const PREFERRED_TILE_SIZE = 20;
+    const PREFERRED_TILE_SIZE = 14;
     const DESKTOP_QUERY = "(min-width: 48rem)";
     const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
     const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -41,52 +41,22 @@
 
         const root = document.documentElement;
         const body = document.body;
-        const splitGapTiles = 2;
         const title = document.querySelector(SELECTORS.title);
         const divider = document.querySelector(SELECTORS.divider);
         const desktopMedia = window.matchMedia(DESKTOP_QUERY);
         const finePointerMedia = window.matchMedia(FINE_POINTER_QUERY);
         const reducedMotionMedia = window.matchMedia(REDUCED_MOTION_QUERY);
         const fadingTiles = new Map();
-        const initialTitleWidth = title
-            ? {
-                value: title.style.getPropertyValue("width"),
-                priority: title.style.getPropertyPriority("width")
-            }
-            : null;
-        const initialDividerTransform = divider
-            ? {
-                value: divider.style.getPropertyValue("transform"),
-                priority: divider.style.getPropertyPriority("transform")
-            }
-            : null;
 
         let viewportWidth = 0;
         let viewportHeight = 0;
         let tileSize = PREFERRED_TILE_SIZE;
         let gridOffsetX = 0;
         let gridOffsetY = 0;
-        let dividerTranslation = 0;
         let hoveredTile = null;
         let lastPointer = null;
         let geometryFrame = 0;
         let drawFrame = 0;
-
-        const restoreProperty = (element, property, initial) => {
-            if (!element || !initial) return;
-
-            if (initial.value) {
-                element.style.setProperty(property, initial.value, initial.priority);
-            } else {
-                element.style.removeProperty(property);
-            }
-        };
-
-        const clearSplitAlignment = () => {
-            restoreProperty(title, "width", initialTitleWidth);
-            restoreProperty(divider, "transform", initialDividerTransform);
-            dividerTranslation = 0;
-        };
 
         const parseColumnSetting = (value) => {
             if (typeof value !== "string") return 0;
@@ -112,31 +82,6 @@
                 return desktopMedia.matches ? 3 : 2;
             }
             return 1;
-        };
-
-        const syncSplitAlignment = () => {
-            if (!title || !divider || !desktopMedia.matches) {
-                clearSplitAlignment();
-                return;
-            }
-
-            const titleBounds = title.getBoundingClientRect();
-            const desiredTitleRight = gridOffsetX - 2 * splitGapTiles * tileSize;
-            const desiredTitleWidth = desiredTitleRight - titleBounds.left;
-
-            if (desiredTitleWidth > 0) {
-                title.style.width = `${desiredTitleWidth}px`;
-            } else {
-                restoreProperty(title, "width", initialTitleWidth);
-            }
-
-            const dividerBounds = divider.getBoundingClientRect();
-            const dividerBaseCenter = dividerBounds.left
-                + dividerBounds.width / 2
-                - dividerTranslation;
-            const desiredDividerCenter = gridOffsetX - splitGapTiles * tileSize;
-            dividerTranslation = desiredDividerCenter - dividerBaseCenter;
-            divider.style.transform = `translateX(${dividerTranslation}px)`;
         };
 
         const clearHighlightProperties = (element) => {
@@ -244,10 +189,10 @@
 
                     context.fillStyle = `rgba(${GLOW_COLOR}, ${GAUSSIAN_ALPHA * strength * falloff})`;
                     context.fillRect(
-                        gridOffsetX + (tile.column + columnOffset) * tileSize + 1,
-                        gridOffsetY + (tile.row + rowOffset) * tileSize + 1,
-                        Math.max(0, tileSize - 2),
-                        Math.max(0, tileSize - 2)
+                        gridOffsetX + (tile.column + columnOffset) * tileSize + 0.5,
+                        gridOffsetY + (tile.row + rowOffset) * tileSize + 0.5,
+                        Math.max(0, tileSize - 1),
+                        Math.max(0, tileSize - 1)
                     );
                 }
             }
@@ -298,11 +243,9 @@
             tileSize = bounds.width / columnCount;
             gridOffsetX = bounds.left;
             gridOffsetY = bounds.top;
-            root.style.setProperty("--grid-tile-size", `${tileSize}px`);
             root.style.setProperty("--grid-offset-x", `${gridOffsetX}px`);
             root.style.setProperty("--grid-offset-y", `${gridOffsetY}px`);
 
-            syncSplitAlignment();
             syncHighlights();
 
             if (lastPointer && canGlow()) {

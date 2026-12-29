@@ -16,14 +16,6 @@
     },
 
     {
-        "src": "./photos/101026.webp",
-        "width": 5504,
-        "height": 4128,
-        "location": "San Miguel, Philippines",
-        "date": "10·10·26"
-    },
-
-    {
         "src": "./photos/100926.webp",
         "width": 5504,
         "height": 4128,
@@ -40,14 +32,6 @@
         "contrast": 0.9
     },
 
-    {
-        "src": "./photos/090526a.webp",
-        "width": 6192,
-        "height": 3031,
-        "location": "Grayson Highlands, Virginia",
-        "date": "09·05·26",
-        "contrast": 0.85
-    },
     {
         "src": "./photos/090526b.webp",
         "width": 1449,
@@ -91,14 +75,6 @@
         "date": "07·05·26",
         "contrast": 0.85
     },
-    {
-        "src": "./photos/070526b.webp",
-        "width": 900,
-        "height": 344,
-        "location": "Afton Mountain, Virginia",
-        "date": "07·06·26",
-        "contrast": 0.85
-    },
 
 
 
@@ -134,13 +110,6 @@
         "date": "07·04·26",
         "contrast": 0.85
     },
-    {
-        "src": "./photos/070426e.webp",
-        "width": 900,
-        "height": 706,
-        "location": "New River Gorge, West Virginia",
-        "date": "07·04·26"
-    },
 
 
 
@@ -174,16 +143,6 @@
         "height": 656,
         "location": "Philadelphia, Pennsylvania",
         "date": "06·13·26"
-    },
-
-
-
-    {
-        "src": "./photos/060626a.webp",
-        "width": 900,
-        "height": 1350,
-        "location": "Lincoln Woods, Rhode Island",
-        "date": "06·06·26"
     },
 
 

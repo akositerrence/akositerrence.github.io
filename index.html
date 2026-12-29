@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preload" href="https://cdn.fontshare.com/wf/NWBQYJIM7GCZ5XWD7D26ARB3VDY55ZRT/K63EV2KZIGKLE7RANQ2U42S6SVHU5RJ7/X6XYTKIVDUW7GZTZPZNN4EUM5KH54KHF.woff2" as="font" type="font/woff2" crossorigin>
     <link href="./src/css/tail_main.css" rel="stylesheet">
     <link rel="icon" type="image/x-icon" href="./src/media/favicon.png">
     <title>akositerrence</title>
@@ -25,7 +26,7 @@
                     </a>
                 </header>
                 <h1 class="main-goal"> Structural Dynamics @NASA </h1>
-                <h2 class="main-location"> Fargo, ND </h1>
+                <h2 class="main-location"> Fargo, North Dakota </h1>
             </div>
 
             <!-- link array -->
@@ -50,29 +51,24 @@
 
 
 
-            <div class="page-links-container">   
-
-                <!--
-                <div class="page-link-button page-link-portfolio standard-text">
-                    <a class="page-link-text animated-underline" href="./portfolio/portfolio.html">↖&#xFE0E; Portfolio</a>
-                </div>
-                -->
-                
-                
-                <div class="page-link-button page-link-gallery standard-text">
-                    <a class="page-link-text animated-underline" href="./gallery/gallery.html">↖&#xFE0E; Photography</a>
-                </div>
-
-            </div>
 
 
         </div>
+
+        <nav class="section-tabs home-tabs-mobile" aria-label="Main navigation">
+            <a href="/" aria-current="page">Home</a>
+            <a href="/gallery/gallery.html">Gallery</a>
+        </nav>
 
         <!-- col2 -->
         <div class="scroll-container" data-grid-divider></div>
 
         <!-- col3 -->
         <div class="content-container">
+            <nav class="section-tabs home-tabs-desktop" aria-label="Main navigation">
+                <a href="/" aria-current="page">Home</a>
+                <a href="/gallery/gallery.html">Gallery</a>
+            </nav>
             <!-- about container -->
             <div class="about-container" data-grid-anchor>
                 <h2 class="content-section-header"> ABOUT </h2>
@@ -370,6 +366,7 @@
         </div>
     </div>
     <script defer src="./src/js/site-grid.js"></script>
+    <script defer src="./src/js/site-navigation.js"></script>
 </body>
 
 </html>
