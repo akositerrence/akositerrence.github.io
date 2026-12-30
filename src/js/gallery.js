@@ -26,7 +26,7 @@ function loadFullPhoto(photo) {
         image.onload = async () => {
             try {
                 await image.decode();
-                resolve(src);
+                resolve(image);
             } catch (error) { reject(error); }
         };
         image.onerror = () => reject(new Error("Photo could not be loaded"));
@@ -429,8 +429,11 @@ function closeLightbox() {
     lightbox.classList.remove("open");
     document.body.classList.remove("gallery-lightbox-open");
     const img = lightbox.querySelector(".gallery-lightbox-img");
-    img.src = "";
-    img.alt = "";
+    img.getAnimations().forEach(animation => animation.cancel());
+    const placeholder = img.cloneNode(false);
+    placeholder.removeAttribute("src");
+    placeholder.alt = "";
+    img.replaceWith(placeholder);
 }
 
 function showPreviousPhoto() {
@@ -472,38 +475,57 @@ function updateLightboxPhoto(onReady) {
     const photoDetails = getPhotoDetails(photo);
     const loadId = ++lightboxLoadId;
     const status = lightbox.querySelector(".gallery-lightbox-status");
+    const nextImg = img.cloneNode(false);
+    nextImg.removeAttribute("src");
+    nextImg.style.visibility = "visible";
 
     if (Number.isFinite(photo.width) && photo.width > 0 &&
         Number.isFinite(photo.height) && photo.height > 0) {
-        img.style.setProperty("--lightbox-photo-width", `${photo.width}px`);
-        img.style.setProperty("--lightbox-photo-ratio", photo.width / photo.height);
+        nextImg.style.setProperty("--lightbox-photo-width", `${photo.width}px`);
+        nextImg.style.setProperty("--lightbox-photo-ratio", photo.width / photo.height);
     } else {
-        img.style.removeProperty("--lightbox-photo-width");
-        img.style.removeProperty("--lightbox-photo-ratio");
+        nextImg.style.removeProperty("--lightbox-photo-width");
+        nextImg.style.removeProperty("--lightbox-photo-ratio");
     }
 
-    img.style.visibility = "hidden";
-    img.getAnimations().forEach(animation => animation.cancel());
-    img.removeAttribute("src");
-    img.alt = photo.alt || photoDetails || "gallery photo";
-    applyPhotoContrast(img, photo);
-    date.textContent = String(photo.date || "");
-    location.textContent = String(photo.location || "");
+    nextImg.alt = photo.alt || photoDetails || "gallery photo";
+    applyPhotoContrast(nextImg, photo);
     status.textContent = "Loading...";
-    status.hidden = false;
+    status.hidden = true;
     lightbox.setAttribute("aria-busy", "true");
     if (onReady) {
+        // Reserve the first photo's space, but retain the current image and
+        // dimensions when navigating within an already-open lightbox.
+        img.style.cssText = nextImg.style.cssText;
+        img.style.visibility = "hidden";
+        date.textContent = String(photo.date || "");
+        location.textContent = String(photo.location || "");
         onReady();
     }
 
-    loadFullPhoto(photo).then(async src => {
+    // Keep instant opens free of a loader flash. Once we show the loader,
+    // always fade the image, including cached images awaiting decode.
+    let showedLoading = false;
+    const loadingTimer = window.setTimeout(() => {
         if (loadId !== lightboxLoadId) return;
-        img.src = src;
-        await img.decode();
+        showedLoading = true;
+        status.hidden = false;
+    }, 300);
+    loadFullPhoto(photo).then(loadedImg => {
         if (loadId !== lightboxLoadId) return;
-        img.style.visibility = "visible";
-        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            img.animate([{ opacity: 0 }, { opacity: 1 }], {
+        window.clearTimeout(loadingTimer);
+        // Display the actual decoded element rather than preparing a second
+        // image for the same URL. Keep its cached identity on later visits.
+        loadedImg.className = nextImg.className;
+        loadedImg.style.cssText = nextImg.style.cssText;
+        loadedImg.alt = nextImg.alt;
+        img.getAnimations().forEach(animation => animation.cancel());
+        loadedImg.getAnimations().forEach(animation => animation.cancel());
+        if (img !== loadedImg) img.replaceWith(loadedImg);
+        date.textContent = String(photo.date || "");
+        location.textContent = String(photo.location || "");
+        if (showedLoading && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            loadedImg.animate([{ opacity: 0 }, { opacity: 1 }], {
                 duration: 800,
                 easing: "ease-out"
             });
@@ -514,8 +536,9 @@ function updateLightboxPhoto(onReady) {
     }).catch(() => {
         if (loadId !== lightboxLoadId) return;
         status.textContent = "Photo could not load. Try reopening it.";
+        status.hidden = false;
         lightbox.setAttribute("aria-busy", "false");
-    });
+    }).finally(() => window.clearTimeout(loadingTimer));
 }
 
 function applyPhotoContrast(img, photo) {

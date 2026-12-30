@@ -19,6 +19,13 @@
     let restoration = null;
     let frame = 0;
     let navigationSequence = 0;
+    let outgoingFade = null;
+    const cancelOutgoingFade = () => {
+        const fade = outgoingFade;
+        outgoingFade = null;
+        fade?.animations.forEach(animation => animation.cancel());
+    };
+    window.addEventListener("pageshow", cancelOutgoingFade);
     const pageCache = new Map();
     const pageRequests = new Map();
     const scriptLoads = new Map();
@@ -209,6 +216,7 @@
             !["/", "/gallery/gallery.html"].includes(path) || url.hash) return;
         if (path === currentPath) {
             event.preventDefault();
+            cancelOutgoingFade();
             navigationSequence++;
             return;
         }
@@ -225,6 +233,29 @@
                 time: Date.now()
             }));
         } catch (_) {}
+        if (!mobile.matches && ["/", "/gallery/gallery.html"].includes(currentPath) &&
+            !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            event.preventDefault();
+            if (outgoingFade) return;
+            const elements = document.querySelectorAll(
+                ".content-container > :not(.section-tabs), " +
+                ".title-container .main-goal, .title-container .main-location, " +
+                ".title-container > .links-container, .page-gallery .project-gallery"
+            );
+            const fade = { animations: [] };
+            outgoingFade = fade;
+            elements.forEach(element => {
+                fade.animations.push(element.animate([
+                    { opacity: getComputedStyle(element).opacity },
+                    { opacity: 0 }
+                ], { duration: 500, easing: "ease-in-out", fill: "forwards" }));
+            });
+            Promise.all(fade.animations.map(animation => animation.finished)).then(() => {
+                if (outgoingFade === fade) window.location.assign(url.href);
+            }).catch(() => {
+                // Clicking the current tab cancels the departure and restores it.
+            });
+        }
     });
 
     // Late font/layout changes may refine restoration, but must never fight
@@ -352,6 +383,7 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.visualViewport?.addEventListener("resize", schedule, { passive: true });
     mobile.addEventListener("change", () => {
+        cancelOutgoingFade();
         if (mobile.matches) {
             initializeMobileShell();
             schedule();
