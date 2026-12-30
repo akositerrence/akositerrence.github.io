@@ -1,32 +1,127 @@
-console.log("gallery.js loaded");
-
 let photos = [];
+let cachedPhotos = null;
 let currentPhotoIndex = 0;
 let msnry = null;
 let lightboxLoadId = 0;
 let galleryCards = [];
 let galleryLayoutFrame = 0;
+let galleryLoadId = 0;
+let galleryRequest = null;
+let mountedGallery = null;
+const fullPhotoLoads = new Map();
+const pendingPhotoLoads = new Map();
 
-document.addEventListener("DOMContentLoaded", () => {
-    const grid = document.querySelector(".project-gallery");
-    if (!grid) {
-        console.warn(".project-gallery element not found");
-        return;
+function loadFullPhoto(photo) {
+    const src = new URL(photo.src, new URL("/gallery/", window.location.origin)).href;
+    if (pendingPhotoLoads.has(src)) return pendingPhotoLoads.get(src);
+    if (fullPhotoLoads.has(src)) {
+        const cached = fullPhotoLoads.get(src);
+        fullPhotoLoads.delete(src);
+        fullPhotoLoads.set(src, cached);
+        return cached;
     }
+    const image = new Image();
+    image.decoding = "async";
+    const ready = new Promise((resolve, reject) => {
+        image.onload = async () => {
+            try {
+                await image.decode();
+                resolve(src);
+            } catch (error) { reject(error); }
+        };
+        image.onerror = () => reject(new Error("Photo could not be loaded"));
+        image.src = src;
+    });
+    pendingPhotoLoads.set(src, ready);
+    ready.then(() => {
+        pendingPhotoLoads.delete(src);
+        fullPhotoLoads.set(src, ready);
+        // Pending requests remain deduplicated independently of this LRU cache.
+        if (fullPhotoLoads.size > 5) fullPhotoLoads.delete(fullPhotoLoads.keys().next().value);
+    }, () => pendingPhotoLoads.delete(src));
+    return ready;
+}
 
-    loadGallery(grid);
-});
+function preloadPhoto(photo) {
+    if (!photo || navigator.connection?.saveData ||
+        ["slow-2g", "2g"].includes(navigator.connection?.effectiveType)) return;
+    return loadFullPhoto(photo).catch(() => {});
+}
+
+async function preloadNeighbors(index, loadId) {
+    const seen = new Set([photos[index]?.src]);
+    for (const offset of [1, -1, 2, -2]) {
+        if (loadId !== lightboxLoadId || !photos.length) return;
+        const photo = photos[(index + offset + photos.length) % photos.length];
+        if (seen.has(photo.src)) continue;
+        seen.add(photo.src);
+        await preloadPhoto(photo);
+    }
+}
+
+function unmountGallery() {
+    galleryLoadId++;
+    galleryRequest?.abort();
+    galleryRequest = null;
+    closeLightbox();
+    if (galleryLayoutFrame) window.cancelAnimationFrame(galleryLayoutFrame);
+    galleryLayoutFrame = 0;
+    msnry?.destroy();
+    msnry = null;
+    mountedGallery = null;
+    galleryCards = [];
+    photos = [];
+}
+
+function mountGallery(grid) {
+    if (!grid || grid === mountedGallery) return;
+    unmountGallery();
+    mountedGallery = grid;
+    grid.replaceChildren();
+    resetGalleryMasonryStyles(grid);
+    return loadGallery(grid);
+}
+
+window.galleryPage = {
+    mount: mountGallery,
+    unmount: unmountGallery,
+    enhance: () => {
+        if (mountedGallery?.isConnected && galleryCards.length && !msnry) {
+            initMasonry(mountedGallery);
+        }
+    }
+};
+
+function startGallery() {
+    const grid = document.querySelector(".project-gallery");
+    if (document.body.classList.contains("page-gallery")) mountGallery(grid);
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startGallery, { once: true });
+} else {
+    startGallery();
+}
 
 async function loadGallery(grid) {
+    const loadId = ++galleryLoadId;
     try {
-        const response = await fetch("./photos.json");
-        if (!response.ok) {
-            throw new Error("Could not load photos.json");
+        if (!cachedPhotos) {
+            galleryRequest = new AbortController();
+            const response = await fetch("/gallery/photos.json", { signal: galleryRequest.signal });
+            if (!response.ok) {
+                throw new Error("Could not load photos.json");
+            }
+            const loadedPhotos = await response.json();
+            if (loadId !== galleryLoadId || !grid.isConnected) return;
+            if (!Array.isArray(loadedPhotos)) {
+                throw new Error("photos.json must be an array");
+            }
+            cachedPhotos = loadedPhotos;
+            galleryRequest = null;
         }
-        photos = await response.json();
-        if (!Array.isArray(photos)) {
-            throw new Error("photos.json must be an array");
-        }
+        if (loadId !== galleryLoadId || !grid.isConnected) return;
+        photos = cachedPhotos;
 
         galleryCards = photos.map(createPhotoCard);
         const fragment = document.createDocumentFragment();
@@ -35,17 +130,44 @@ async function loadGallery(grid) {
         createLightbox();
 
         initMasonry(grid);
+        // Sequence visible cards by their laid-out position, including Masonry
+        // and the CSS fallback. Offscreen cards need no initial reveal delay.
+        const positions = galleryCards.map(entry => ({
+            entry,
+            bounds: entry.card.getBoundingClientRect()
+        }));
+        positions.filter(({ bounds }) => bounds.top < window.innerHeight && bounds.bottom > 0)
+            .sort((a, b) => a.bounds.top - b.bounds.top || a.bounds.left - b.bounds.left)
+            .forEach(({ entry }, index) => {
+                entry.card.style.setProperty("--gallery-reveal-delay", `${index * 100}ms`);
+            });
         revealGalleryGrid(grid);
 
         const viewportHeight = window.innerHeight;
         let eagerCount = 0;
-        galleryCards.forEach(entry => {
-            const bounds = entry.card.getBoundingClientRect();
+        const visible = [];
+        positions.forEach(({ entry, bounds }) => {
             const inViewport = bounds.top < viewportHeight && bounds.bottom > 0;
             const priority = inViewport && eagerCount++ < 3 ? "high" : "auto";
-            loadThumbnail(entry, priority, inViewport ? "eager" : "lazy");
+            const ready = loadThumbnail(entry, priority, inViewport ? "eager" : "lazy");
+            if (inViewport) {
+                visible.push({ entry, ready });
+            } else {
+                ready.then(() => {
+                    if (loadId === galleryLoadId && entry.card.isConnected) {
+                        entry.card.classList.add("gallery-card-ready");
+                    }
+                });
+            }
+        });
+        // Start the visible waterfall together so network completion order
+        // cannot cause individual cards to pop into an already-finished fade.
+        Promise.all(visible.map(({ ready }) => ready)).then(() => {
+            if (loadId !== galleryLoadId || !grid.isConnected) return;
+            visible.forEach(({ entry }) => entry.card.classList.add("gallery-card-ready"));
         });
     } catch (error) {
+        if (error.name === "AbortError" || loadId !== galleryLoadId || !grid.isConnected) return;
         console.error("Gallery failed to load:", error);
         showGalleryError(grid);
         initMasonry(grid);
@@ -81,7 +203,21 @@ function createPhotoCard(photo, index) {
     }
 
     const button = card.querySelector(".gallery-photo-button");
+    let hoverTimer = 0;
+    button.addEventListener("pointerenter", () => {
+        if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+            window.clearTimeout(hoverTimer);
+            hoverTimer = window.setTimeout(() => {
+                if (card.isConnected && button.matches(":hover")) preloadPhoto(photo);
+            }, 150);
+        }
+    });
+    button.addEventListener("pointerleave", () => window.clearTimeout(hoverTimer));
+    button.addEventListener("focus", () => {
+        if (button.matches(":focus-visible")) preloadPhoto(photo);
+    });
     button.addEventListener("click", () => {
+        window.clearTimeout(hoverTimer);
         openLightbox(index);
     });
 
@@ -107,13 +243,18 @@ function loadThumbnail(entry, priority = "auto", loading = "lazy") {
     entry.img.fetchPriority = priority;
     entry.loadPromise = new Promise(resolve => {
         let settled = false;
-        const settle = () => {
+        const settle = async () => {
             if (settled) {
                 return;
             }
             settled = true;
             entry.img.removeEventListener("load", settle);
             entry.img.removeEventListener("error", settle);
+            if (entry.img.naturalWidth > 0) {
+                try { await entry.img.decode(); } catch (_) {
+                    // A failed decode must not block the rest of the waterfall.
+                }
+            }
             if (entry.img.naturalWidth > 0) {
                 entry.img.style.removeProperty("height");
             }
@@ -238,6 +379,7 @@ function createLightbox() {
         <div class="gallery-lightbox-date"></div>
         <button class="gallery-lightbox-close" type="button">Close</button>
         <div class="gallery-lightbox-content">
+            <span class="gallery-lightbox-status" role="status" hidden></span>
             <img class="gallery-lightbox-img" src="" alt="">
         </div>
         <div class="gallery-lightbox-info">
@@ -329,32 +471,51 @@ function updateLightboxPhoto(onReady) {
 
     const photoDetails = getPhotoDetails(photo);
     const loadId = ++lightboxLoadId;
-    const fullImg = new Image();
+    const status = lightbox.querySelector(".gallery-lightbox-status");
 
-    const revealPhoto = (src) => {
-        if (loadId !== lightboxLoadId) {
-            return;
-        }
+    if (Number.isFinite(photo.width) && photo.width > 0 &&
+        Number.isFinite(photo.height) && photo.height > 0) {
+        img.style.setProperty("--lightbox-photo-width", `${photo.width}px`);
+        img.style.setProperty("--lightbox-photo-ratio", photo.width / photo.height);
+    } else {
+        img.style.removeProperty("--lightbox-photo-width");
+        img.style.removeProperty("--lightbox-photo-ratio");
+    }
 
-        applyPhotoContrast(img, photo);
-        img.src = src;
-        img.alt = photo.alt || photoDetails || "gallery photo";
-        date.textContent = String(photo.date || "");
-        location.textContent = String(photo.location || "");
-    };
-
-    revealPhoto(getThumbnailSrc(photo.src));
+    img.style.visibility = "hidden";
+    img.getAnimations().forEach(animation => animation.cancel());
+    img.removeAttribute("src");
+    img.alt = photo.alt || photoDetails || "gallery photo";
+    applyPhotoContrast(img, photo);
+    date.textContent = String(photo.date || "");
+    location.textContent = String(photo.location || "");
+    status.textContent = "Loading...";
+    status.hidden = false;
+    lightbox.setAttribute("aria-busy", "true");
     if (onReady) {
         onReady();
     }
 
-    fullImg.onload = () => {
-        revealPhoto(photo.src);
-    };
-    fullImg.onerror = () => {
-        revealPhoto(getThumbnailSrc(photo.src));
-    };
-    fullImg.src = photo.src;
+    loadFullPhoto(photo).then(async src => {
+        if (loadId !== lightboxLoadId) return;
+        img.src = src;
+        await img.decode();
+        if (loadId !== lightboxLoadId) return;
+        img.style.visibility = "visible";
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            img.animate([{ opacity: 0 }, { opacity: 1 }], {
+                duration: 800,
+                easing: "ease-out"
+            });
+        }
+        status.hidden = true;
+        lightbox.setAttribute("aria-busy", "false");
+        preloadNeighbors(currentPhotoIndex, loadId);
+    }).catch(() => {
+        if (loadId !== lightboxLoadId) return;
+        status.textContent = "Photo could not load. Try reopening it.";
+        lightbox.setAttribute("aria-busy", "false");
+    });
 }
 
 function applyPhotoContrast(img, photo) {

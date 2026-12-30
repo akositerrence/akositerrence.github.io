@@ -27,7 +27,7 @@
 
     const init = () => {
         const canvas = document.querySelector(SELECTORS.canvas);
-        const anchor = document.querySelector(SELECTORS.anchor);
+        let anchor = document.querySelector(SELECTORS.anchor);
 
         if (!canvas || !anchor || typeof canvas.getContext !== "function") return;
 
@@ -228,6 +228,7 @@
         const syncGeometry = () => {
             geometryFrame = 0;
 
+            if (!anchor?.isConnected) return;
             const bounds = anchor.getBoundingClientRect();
             if (!bounds.width) return;
 
@@ -319,13 +320,23 @@
             document.fonts.ready.then(scheduleGeometrySync).catch(() => {});
         }
 
+        let observer = null;
         if (typeof ResizeObserver === "function") {
-            const observer = new ResizeObserver(scheduleGeometrySync);
+            observer = new ResizeObserver(scheduleGeometrySync);
             observer.observe(anchor);
             if (body && body !== anchor) observer.observe(body);
             if (title && title !== anchor) observer.observe(title);
             if (divider && divider !== anchor) observer.observe(divider);
         }
+
+        window.addEventListener("site:content-changed", () => {
+            if (anchor) observer?.unobserve(anchor);
+            anchor = document.querySelector(SELECTORS.anchor);
+            if (anchor) observer?.observe(anchor);
+            lastPointer = null;
+            clearGlow(false);
+            scheduleGeometrySync();
+        });
 
         resizeCanvas();
     };
