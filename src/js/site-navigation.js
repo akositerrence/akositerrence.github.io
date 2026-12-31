@@ -1,4 +1,18 @@
 (() => {
+    const localPreview = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+    const navigationPaths = ["/", "/gallery/gallery.html"];
+    if (localPreview) {
+        navigationPaths.push("/ascents/ascents.html");
+        document.querySelectorAll("[data-local-tab]").forEach(tab => {
+            tab.hidden = false;
+        });
+        document.querySelectorAll("[data-local-ascents]").forEach(placeholder => {
+            const link = document.createElement("a");
+            link.href = "/ascents/ascents.html";
+            link.textContent = placeholder.textContent;
+            placeholder.replaceWith(link);
+        });
+    }
     const background = document.querySelector(".site-background");
     if (!background) return;
 
@@ -213,7 +227,7 @@
         const url = new URL(link.href);
         const path = pagePath(url.pathname);
         if (url.origin !== window.location.origin ||
-            !["/", "/gallery/gallery.html"].includes(path) || url.hash) return;
+            !navigationPaths.includes(path) || url.hash) return;
         if (path === currentPath) {
             event.preventDefault();
             cancelOutgoingFade();
@@ -233,7 +247,7 @@
                 time: Date.now()
             }));
         } catch (_) {}
-        if (!mobile.matches && ["/", "/gallery/gallery.html"].includes(currentPath) &&
+        if (!mobile.matches && navigationPaths.includes(currentPath) &&
             !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             event.preventDefault();
             if (outgoingFade) return;
@@ -363,7 +377,7 @@
     window.addEventListener("pagereveal", event => {
         handleTransition(event);
         if (event.viewTransition && !mobile.matches &&
-            ["/", "/gallery/gallery.html"].includes(currentPath) &&
+            navigationPaths.includes(currentPath) &&
             !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             // Keep page content out of the incoming snapshot, then start its
             // normal fade only after the name has reached its final size.
@@ -396,7 +410,7 @@
     window.addEventListener("popstate", event => {
         if (!shell) return;
         const url = new URL(window.location.href);
-        if (!["/", "/gallery/gallery.html"].includes(pagePath(url.pathname))) {
+        if (!navigationPaths.includes(pagePath(url.pathname))) {
             window.location.reload();
             return;
         }

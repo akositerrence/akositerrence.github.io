@@ -180,7 +180,7 @@ function createPhotoCard(photo, index) {
     card.className = "gallery-instance brick";
     const thumbSrc = getThumbnailSrc(photo.src);
     const location = cleanText(photo.location);
-    const date = cleanText(photo.date);
+    const date = cleanText(getPhotoDate(photo));
     const alt = cleanText(photo.alt || getPhotoDetails(photo) || "gallery photo");
     const width = photo.width;
     const height = photo.height;
@@ -498,7 +498,7 @@ function updateLightboxPhoto(onReady) {
         // dimensions when navigating within an already-open lightbox.
         img.style.cssText = nextImg.style.cssText;
         img.style.visibility = "hidden";
-        date.textContent = String(photo.date || "");
+        date.textContent = getPhotoDate(photo);
         location.textContent = String(photo.location || "");
         onReady();
     }
@@ -522,7 +522,7 @@ function updateLightboxPhoto(onReady) {
         img.getAnimations().forEach(animation => animation.cancel());
         loadedImg.getAnimations().forEach(animation => animation.cancel());
         if (img !== loadedImg) img.replaceWith(loadedImg);
-        date.textContent = String(photo.date || "");
+        date.textContent = getPhotoDate(photo);
         location.textContent = String(photo.location || "");
         if (showedLoading && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             loadedImg.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -550,7 +550,11 @@ function applyPhotoContrast(img, photo) {
 }
 
 function getPhotoDetails(photo) {
-    return [photo.location, photo.date].filter(Boolean).join(" · ");
+    return [photo.location, getPhotoDate(photo)].filter(Boolean).join(" · ");
+}
+
+function getPhotoDate(photo) {
+    return String(photo.date || "").replaceAll("·", "/");
 }
 
 function getThumbnailSrc(src) {
